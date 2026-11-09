@@ -107,7 +107,7 @@ typedef void *   (__stdcall *fn_createCStream)(void);
 typedef size_t   (__stdcall *fn_initCStream)(void *, int);
 typedef size_t   (__stdcall *fn_compressStream2)(void *, ZSTD_outBuffer *, ZSTD_inBuffer *, int);
 typedef size_t   (__stdcall *fn_freeCStream)(void *);
-typedef unsigned (__stdcall *fn_isError)(size_t);
+typedef int      (__stdcall *fn_getErrorCode)(size_t); /* 0 = ZSTD_error_no_error */
 typedef void *   (__stdcall *fn_createDStream)(void);
 typedef size_t   (__stdcall *fn_initDStream)(void *);
 typedef size_t   (__stdcall *fn_decompressStream)(void *, ZSTD_outBuffer *, ZSTD_inBuffer *);
@@ -122,10 +122,10 @@ static fn_initDStream      ZSTD_initDStream;
 static fn_decompressStream ZSTD_decompressStream;
 static fn_freeDStream      ZSTD_freeDStream;
 
-/* Both DLLs export ZSTD_isError, so each copy gets resolved and used by the DLL
-   it came from. Sharing one would leave isunzstd's export untested. */
-static fn_isError          ZSTD_isError_iszstd;
-static fn_isError          ZSTD_isError_isunzstd;
+/* Both DLLs export ZSTD_getErrorCode, so each copy gets resolved and used by the
+   DLL it came from. Sharing one would leave isunzstd's export untested. */
+static fn_getErrorCode     ZSTD_getErrorCode_iszstd;
+static fn_getErrorCode     ZSTD_getErrorCode_isunzstd;
 
 static int zstd_load(HMODULE hc, HMODULE hd)
 {
@@ -133,12 +133,12 @@ static int zstd_load(HMODULE hc, HMODULE hd)
     GET(hc, fn_initCStream,      ZSTD_initCStream)
     GET(hc, fn_compressStream2,  ZSTD_compressStream2)
     GET(hc, fn_freeCStream,      ZSTD_freeCStream)
-    GET_AS(hc, fn_isError,       ZSTD_isError_iszstd, "ZSTD_isError")
+    GET_AS(hc, fn_getErrorCode,  ZSTD_getErrorCode_iszstd, "ZSTD_getErrorCode")
     GET(hd, fn_createDStream,    ZSTD_createDStream)
     GET(hd, fn_initDStream,      ZSTD_initDStream)
     GET(hd, fn_decompressStream, ZSTD_decompressStream)
     GET(hd, fn_freeDStream,      ZSTD_freeDStream)
-    GET_AS(hd, fn_isError,       ZSTD_isError_isunzstd, "ZSTD_isError")
+    GET_AS(hd, fn_getErrorCode,  ZSTD_getErrorCode_isunzstd, "ZSTD_getErrorCode")
     return 0;
 }
 
@@ -149,12 +149,14 @@ static int zstd_compress(const unsigned char *src, size_t src_size,
     ZSTD_outBuffer out = { dst, dst_cap, 0 };
     void *cs = ZSTD_createCStream();
     size_t rem;
+    int err;
 
     if (!cs) { printf("  ZSTD_createCStream null\n"); return 1; }
     ZSTD_initCStream(cs, 6);
     do {
         rem = ZSTD_compressStream2(cs, &out, &in, /*ZSTD_e_end*/2);
-        if (ZSTD_isError_iszstd(rem)) { printf("  zstd compress error\n"); ZSTD_freeCStream(cs); return 1; }
+        err = ZSTD_getErrorCode_iszstd(rem);
+        if (err) { printf("  zstd compress error (%d)\n", err); ZSTD_freeCStream(cs); return 1; }
     } while (rem != 0);
     ZSTD_freeCStream(cs);
 
@@ -169,12 +171,14 @@ static int zstd_decompress(const unsigned char *src, size_t src_size,
     ZSTD_outBuffer out = { dst, dst_cap, 0 };
     void *ds = ZSTD_createDStream();
     size_t r = 1; /* nonzero until a frame is completely decoded and flushed */
+    int err;
 
     if (!ds) { printf("  ZSTD_createDStream null\n"); return 1; }
     ZSTD_initDStream(ds);
     while (in.pos < in.size) {
         r = ZSTD_decompressStream(ds, &out, &in);
-        if (ZSTD_isError_isunzstd(r)) { printf("  zstd decompress error\n"); ZSTD_freeDStream(ds); return 1; }
+        err = ZSTD_getErrorCode_isunzstd(r);
+        if (err) { printf("  zstd decompress error (%d)\n", err); ZSTD_freeDStream(ds); return 1; }
         if (r == 0) break;
     }
     ZSTD_freeDStream(ds);
