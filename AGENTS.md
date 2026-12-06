@@ -16,7 +16,7 @@ Each DLL has x86 and x64 (suffixed `-x64`) variants. `iszstd.dll` additionally h
 
 - `bzlib/` — bzip2. Upstream: https://sourceware.org/bzip2/
 - `zlib/` — zlib. Upstream: https://zlib.net/
-- `zstd/` — zstd. Upstream: https://github.com/facebook/zstd
+- `zstd/` — zstd. Upstream: https://github.com/meta/zstd
 
 Only the source files actually needed by the DLLs are included — not the full upstream archives. The vendor `.c` and `.h` files are unmodified upstream source converted to Windows EOL. Do not change them unless updating to a new upstream version.
 
